@@ -14,6 +14,13 @@ import capture_ocr
 import clipboard_util
 
 
+def _app_dir():
+    """Root directory of the app (sources when dev, exe dir when frozen)."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
 def _make_icon():
     """Create a simple tray icon (document/copy style)."""
     size = 64
@@ -36,10 +43,11 @@ def _make_icon():
     return img
 
 
-def do_copy_captions(show_notification=None):
+def do_copy_captions(show_notification=None, paste_after=False):
     """
     Capture region, OCR, copy to clipboard.
     show_notification: optional callable(message: str) to show a toast/tray message.
+    paste_after: if True, simulate Ctrl+V after copying so text is pasted into focused app.
     """
     cfg = config.load_config()
     region = config.get_region(cfg)
@@ -56,7 +64,10 @@ def do_copy_captions(show_notification=None):
     try:
         clipboard_util.copy_to_clipboard(text)
         if show_notification:
-            show_notification("Copied to clipboard.")
+            show_notification("Copied and pasted." if paste_after else "Copied to clipboard.")
+        if paste_after:
+            time.sleep(0.05)  # let clipboard settle
+            keyboard.send("ctrl+v")
     except Exception as e:
         if show_notification:
             show_notification(f"Copy failed: {e}")
@@ -75,10 +86,15 @@ def _on_quit(icon, item):
 
 def _on_set_region(icon, item):
     """Launch the region picker in a subprocess (tkinter needs its own process)."""
-    root = os.path.dirname(os.path.abspath(__file__))
-    pick_script = os.path.join(root, "pick_region.py")
+    root = _app_dir()
+    if getattr(sys, "frozen", False):
+        pick_cmd = [os.path.join(root, "pick_region.exe")]
+        cwd = root
+    else:
+        pick_cmd = [sys.executable, os.path.join(root, "pick_region.py")]
+        cwd = root
     try:
-        subprocess.Popen([sys.executable, pick_script], cwd=root)
+        subprocess.Popen(pick_cmd, cwd=cwd)
         icon.notify("Draw a rectangle over the caption area, then release.", "Set region")
     except Exception as e:
         icon.notify(f"Could not start region picker: {e}", "Set region")
@@ -86,10 +102,15 @@ def _on_set_region(icon, item):
 
 def _on_settings(icon, item):
     """Open the config GUI in a subprocess."""
-    root = os.path.dirname(os.path.abspath(__file__))
-    gui_script = os.path.join(root, "config_gui.py")
+    root = _app_dir()
+    if getattr(sys, "frozen", False):
+        gui_cmd = [os.path.join(root, "config_gui.exe")]
+        cwd = root
+    else:
+        gui_cmd = [sys.executable, os.path.join(root, "config_gui.py")]
+        cwd = root
     try:
-        subprocess.Popen([sys.executable, gui_script], cwd=root)
+        subprocess.Popen(gui_cmd, cwd=cwd)
     except Exception as e:
         icon.notify(f"Could not open settings: {e}", "Live Caption Copy")
 
@@ -99,7 +120,15 @@ def _register_hotkey(icon):
     hotkey = (cfg.get("hotkey") or config.DEFAULT_HOTKEY).strip().lower()
 
     def on_hotkey():
-        _on_copy(icon, None)
+        def show(msg):
+            icon.notify(msg, "Live Caption Copy")
+
+        def copy_and_paste():
+            do_copy_captions(show_notification=show, paste_after=True)
+
+        # Run in a separate thread so we don't block the keyboard hook thread
+        # (avoids Windows asyncio Overlapped errors when calling keyboard.send from the hook)
+        threading.Thread(target=copy_and_paste, daemon=True).start()
 
     try:
         keyboard.add_hotkey(hotkey, on_hotkey, suppress=False)
