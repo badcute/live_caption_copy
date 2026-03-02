@@ -140,6 +140,25 @@ Example:
 
 Editing the file is optional; the **Settings** GUI writes the same file.
 
+## Building a standalone .exe (Windows, no Python required)
+
+You can build a folder with `.exe` files that run on Windows 11 without installing Python.
+
+1. Install dependencies and PyInstaller:
+   ```powershell
+   pip install -r requirements.txt
+   pip install pyinstaller
+   ```
+2. From the project root, run:
+   ```powershell
+   .\build_exe.bat
+   ```
+3. The result is in **`dist\LiveCaptionCopy\`**:
+   - **LiveCaptionCopy.exe** — main app (double‑click to run; tray icon appears).
+   - **pick_region.exe** and **config_gui.exe** — used by the main app for “Set region” and “Settings”.
+
+Copy the whole **LiveCaptionCopy** folder to another PC if needed. Config is still stored in `%USERPROFILE%\.live_caption_copy\config.json` on each machine.
+
 ## Running tools separately
 
 From the project root with the venv activated:
@@ -175,6 +194,8 @@ From the project root with the venv activated:
 | `pick_region.py` | Fullscreen overlay to draw and save the capture region. |
 | `live_caption_finder.py` | Finds the Live Caption window by title (Win32) and returns its rectangle. |
 | `clipboard_util.py` | Copy text to the clipboard (pyperclip). |
+| `LiveCaptionCopy.spec`, `pick_region.spec`, `config_gui.spec` | PyInstaller specs for building the standalone .exe. |
+| `build_exe.bat` | Build script: creates `dist\LiveCaptionCopy\` with the exes. |
 
 ## License
 
