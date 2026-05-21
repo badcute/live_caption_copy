@@ -22,11 +22,19 @@ def _app_dir():
 
 
 def _make_icon():
-    """Create a simple tray icon (document/copy style)."""
+    """Load icon.ico from app dir, or create a simple fallback tray icon."""
+    root = _app_dir()
+    icon_path = os.path.join(root, "icon.ico")
+    if os.path.isfile(icon_path):
+        try:
+            img = Image.open(icon_path)
+            return img
+        except Exception:
+            pass
+    # Fallback: simple document/copy style
     size = 64
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    # Rounded rectangle (document shape)
     margin = 6
     d.rounded_rectangle(
         [margin, margin, size - margin, size - margin],
@@ -35,7 +43,6 @@ def _make_icon():
         outline=(255, 255, 255, 200),
         width=2,
     )
-    # Simple "A" or lines suggesting text
     cx, cy = size // 2, size // 2
     d.line([(cx - 10, cy - 5), (cx - 10, cy + 10)], fill=(255, 255, 255), width=2)
     d.line([(cx - 10, cy - 5), (cx + 10, cy + 10)], fill=(255, 255, 255), width=2)
